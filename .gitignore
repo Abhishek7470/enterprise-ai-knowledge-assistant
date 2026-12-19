@@ -1,0 +1,8 @@
+venv/
+chroma_db/
+data/
+old_samples/
+users.json
+pages.json
+eval_results*.csv
+__pycache__/
