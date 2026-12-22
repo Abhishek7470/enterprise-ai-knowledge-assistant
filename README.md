@@ -2,9 +2,36 @@
 
 A local RAG (Retrieval-Augmented Generation) app. Upload PDFs, ask questions in plain language, and get an answer with the source file and page. If the documents don't contain the answer, it says so. It runs fully on a laptop with no paid API.
 
+## Demo
+
+![Demo: questions asked as the employee user and as the hr user](demo.gif)
+
+*Waiting time is cut. Answers took about 5 to 20 seconds each on a CPU-only laptop.*
+
+### Same question, two roles
+
 ![The same question asked as the hr user and as the employee user](screenshot.png)
 
 *The same question asked by two users. The `hr` user can read the HR policy and gets an answer. The `employee` user cannot see that document, so the model never receives its text and says the documents don't mention it.*
+
+## Results at a glance
+
+- **29 of 33** answerable questions correct, **7 of 7** unanswerable questions refused, on two real public PDFs
+- Runs on a CPU-only laptop with about 8 GB RAM
+- Full results, including what did not work, are in [Evaluation](#evaluation)
+
+## Tech stack
+
+| Part | Tool |
+|---|---|
+| Language | Python 3.12 |
+| LLM | Llama 3.2 3B through Ollama |
+| Embeddings | all-MiniLM-L6-v2 (Sentence Transformers) |
+| Reranker | ms-marco-MiniLM-L-6-v2 cross-encoder |
+| Vector database | ChromaDB |
+| Keyword search | BM25 (rank-bm25) |
+| PDF extraction | PyMuPDF |
+| Backend and UI | FastAPI, Streamlit |
 
 ## Features
 
@@ -53,20 +80,70 @@ and only one model tested.
 
 ## Run it (Windows)
 
-Requires Python 3.12 and [Ollama](https://ollama.com).
+Requires Python 3.12, Git and [Ollama](https://ollama.com).
 
 ```powershell
+git clone https://github.com/Abhishek7470/enterprise-ai-knowledge-assistant.git
+cd enterprise-ai-knowledge-assistant
 py -3.12 -m venv venv
 .\venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 ollama pull llama3.2:3b
 python auth.py            # set passwords for admin, hr and employee
+```
+
+Start the API and the UI in two separate windows, with the virtual environment active in both:
+
+```powershell
 uvicorn api:app           # window 1
 streamlit run app.py      # window 2
 ```
 
-Put your PDFs in `data/`, log in as `admin` and click **Index documents**.
-To evaluate, write questions in `tests.csv` (columns: question, file, keyword) and run `python evaluate.py [model]`.
+Log in as `admin`, upload your PDFs in the sidebar and click **Index documents**.
+No PDFs are included in this repo.
+
+### Choose who can read each document
+
+Permissions are set in the `ACCESS` dictionary in `auth.py`. A PDF that is not listed there is visible to `admin` only.
+Restart the API after changing it.
+
+```python
+ACCESS = {
+    "hr_policy.pdf": {"hr"},
+    "travel_policy.pdf": {"hr", "employee"},
+}
+```
+
+### Run the evaluation
+
+Put the PDFs in `data/`, write questions in `tests.csv` (columns: question, file, keyword) and run `python evaluate.py`.
+Leave `file` empty for questions the documents do not answer. The included `tests.csv` needs the two PDFs
+it was written for, which are not in the repo.
+
+## API
+
+| Endpoint | Who | What it does |
+|---|---|---|
+| `POST /login` | anyone | Returns a token, valid for 8 hours |
+| `POST /ask` | logged-in users | Returns the answer with its sources |
+| `GET /documents` | logged-in users | Lists the documents that role can read |
+| `POST /upload` | admin | Saves a PDF |
+| `POST /index` | admin | Indexes new or changed PDFs and removes deleted ones |
+| `GET /health` | anyone | Status and number of chunks |
+
+With the API running, interactive docs are at `http://127.0.0.1:8000/docs`.
+
+## Project structure
+
+```
+api.py            FastAPI backend and prompts
+app.py            Streamlit UI
+auth.py           users, login tokens and document permissions
+ingest.py         PDF extraction and chunking
+vector_store.py   indexing, hybrid search and reranking
+evaluate.py       evaluation script
+tests.csv         evaluation questions
+```
 
 ## Known limitations
 
